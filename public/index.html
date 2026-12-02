@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Western Student Bazaar</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Top bar: brand, who you are, messages ------------------------------- -->
+  <header class="topbar">
+    <a class="brand" href="#" data-nav="browse">
+      <span class="logo" aria-hidden="true">WSB</span>
+      <span class="brand-name">Western Student Bazaar</span>
+    </a>
+    <div class="topbar-right">
+      <span id="db-status" class="db-status" title="Database connection">Connecting…</span>
+      <label class="me" title="The student you are acting as (used for messages and to fill in email fields)">
+        <span class="avatar" id="me-avatar">?</span>
+        <input id="me" type="email" list="student-list" placeholder="Sign in as… (your email)" autocomplete="off">
+      </label>
+      <button class="icon-btn" id="open-inbox" title="Messages" aria-label="Messages">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 2C6.36 2 2 6.13 2 11.7c0 2.91 1.19 5.44 3.14 7.17.16.15.26.35.27.57l.05 1.78c.02.57.6.94 1.12.71l1.98-.87c.17-.08.36-.09.53-.05.91.25 1.87.38 2.91.38 5.64 0 10-4.13 10-9.7S17.64 2 12 2Zm1 12.6-2.5-2.67-4.9 2.67 5.4-5.73 2.56 2.67 4.84-2.67L13 14.6Z"/></svg>
+        <span class="dot hidden" id="unread-badge">0</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- Left sidebar: search, navigation, filters, categories ------------- -->
+    <aside class="sidebar">
+      <h1 class="side-title">Marketplace</h1>
+      <form id="search-form" role="search"></form>
+      <div class="searchbox">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M10 2a8 8 0 0 1 6.32 12.9l5.39 5.4-1.41 1.41-5.4-5.39A8 8 0 1 1 10 2Zm0 2a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z"/></svg>
+        <input form="search-form" name="keyword" placeholder="Search Marketplace" aria-label="Search listings">
+      </div>
+
+      <nav class="side-nav">
+        <button class="nav-item active" data-nav="browse"><span class="ni">🏪</span>Browse all</button>
+        <button class="nav-item" data-nav="inbox"><span class="ni">💬</span>Inbox <span class="pill hidden" id="nav-unread"></span></button>
+        <button class="nav-item" data-nav="buy"><span class="ni">🛍️</span>Buying</button>
+        <button class="nav-item" data-nav="manage"><span class="ni">🏷️</span>Selling</button>
+        <button class="nav-item" data-nav="review"><span class="ni">⭐</span>Reviews</button>
+        <button class="nav-item" data-nav="sellers"><span class="ni">🏆</span>Top sellers</button>
+        <button class="nav-item" data-nav="categories"><span class="ni">📊</span>Category stats</button>
+        <button class="nav-item" data-nav="student"><span class="ni">👤</span>Student lookup</button>
+      </nav>
+      <button class="primary block" data-nav="post">+ Create new listing</button>
+
+      <div class="side-section filters" id="filters">
+        <h2 class="side-h">Filters</h2>
+        <label>Sort by
+          <select form="search-form" name="sort">
+            <option value="newest">Date listed: newest first</option><option value="price_asc">Price: lowest first</option>
+            <option value="price_desc">Price: highest first</option><option value="popular">Most saved</option>
+          </select>
+        </label>
+        <div class="row2">
+          <label>Min <input form="search-form" name="minPrice" type="number" min="0" step="0.01" placeholder="$ Min"></label>
+          <label>Max <input form="search-form" name="maxPrice" type="number" min="0" step="0.01" placeholder="$ Max"></label>
+        </div>
+        <label>Type
+          <select form="search-form" name="type"><option value="">All types</option><option>Item</option><option>Service</option><option>Housing</option></select>
+        </label>
+        <label>Availability
+          <select form="search-form" name="status"><option value="Active">Available</option><option>Reserved</option><option>Sold</option><option>Removed</option><option value="Any">Any status</option></select>
+        </label>
+        <label>Campus
+          <select form="search-form" name="university">
+            <option value="">All campuses</option>
+            <option value="uwo.ca">Western University</option>
+            <option value="utoronto.ca">University of Toronto</option>
+            <option value="mcmaster.ca">McMaster University</option>
+            <option value="queensu.ca">Queen's University</option>
+            <option value="uwaterloo.ca">University of Waterloo</option>
+          </select>
+        </label>
+        <input type="hidden" form="search-form" name="category" id="category-filter">
+        <button type="reset" form="search-form" class="link-btn">Clear filters</button>
+
+        <h2 class="side-h">Categories</h2>
+        <div id="category-nav" class="cat-nav"></div>
+      </div>
+    </aside>
+
+    <main>
+      <!-- F1. Browse & search ---------------------------------------------- -->
+      <section id="browse" class="panel active">
+        <div class="panel-head">
+          <h2 id="browse-title">Today's picks</h2>
+          <span class="count" id="browse-count"></span>
+        </div>
+        <div id="search-results" class="results"></div>
+      </section>
+
+      <!-- Inbox ------------------------------------------------------------- -->
+      <section id="inbox" class="panel">
+        <div class="panel-head">
+          <h2>Marketplace inbox</h2>
+          <div class="chips" id="inbox-filter">
+            <button class="chip active" data-filter="all">All</button>
+            <button class="chip" data-filter="buying">Buying</button>
+            <button class="chip" data-filter="selling">Selling</button>
+          </div>
+        </div>
+        <div id="inbox-results" class="results"></div>
+      </section>
+
+      <!-- F2. Post a listing ---------------------------------------------- -->
+      <section id="post" class="panel">
+        <div class="card-panel">
+          <h2>Create new listing</h2>
+          <p class="hint">Creates the listing and its item, service or housing details in one transaction.</p>
+          <form id="post-form" class="grid-form" novalidate>
+            <label>Your email <input name="sellerEmail" type="email" list="student-list" required placeholder="you@uwo.ca"></label>
+            <label>Listing type
+              <select name="type" id="post-type" required><option>Item</option><option>Service</option><option>Housing</option></select>
+            </label>
+            <label class="wide">Title <input name="title" required maxlength="120"></label>
+            <label>Price ($) <span class="sublabel" id="price-label">asking price</span>
+              <input name="price" type="number" min="0" step="0.01" required>
+            </label>
+            <label class="only-item">Category <select name="category" class="category-select item-categories" required></select></label>
+
+            <label class="only-item">Condition
+              <select name="itemCondition"><option>New</option><option>Like New</option><option selected>Good</option><option>Fair</option><option>Poor</option></select>
+            </label>
+            <label class="only-item">Brand (optional) <input name="brand" maxlength="60"></label>
+
+            <label class="only-service hidden">Rate type <select name="rateType"><option>Hourly</option><option>Flat</option></select></label>
+            <label class="only-service hidden">Availability <input name="availability" maxlength="100" placeholder="e.g. Weekday evenings"></label>
+
+            <label class="only-housing hidden wide">Address <input name="address" maxlength="200" placeholder="e.g. 1151 Richmond St"></label>
+            <label class="only-housing hidden">Lease start <input name="leaseStart" type="date"></label>
+            <label class="only-housing hidden">Lease end <input name="leaseEnd" type="date"></label>
+            <label class="only-housing hidden">Bedrooms <input name="numBedrooms" type="number" min="1" max="20" step="1"></label>
+
+            <label class="wide">Description <textarea name="description" rows="3" maxlength="2000"></textarea></label>
+            <label class="wide">Photo URLs (optional, one per line) <textarea name="photos" rows="2" placeholder="https://…"></textarea></label>
+            <div class="actions"><button type="submit" class="primary">Publish</button></div>
+          </form>
+          <div class="result-box" id="post-result"></div>
+        </div>
+      </section>
+
+      <!-- F3. Manage a listing (Selling) ------------------------------------ -->
+      <section id="manage" class="panel">
+        <div class="card-panel">
+          <h2>Manage a listing</h2>
+          <p class="hint">Sellers can change the title or price, or remove a listing and put it back up. Reserved or sold listings are locked.</p>
+          <form id="manage-form" class="grid-form" novalidate>
+            <label>Listing ID <input name="listingId" type="number" min="1" step="1" required></label>
+            <label>Your email (seller) <input name="sellerEmail" type="email" list="student-list" required></label>
+            <div class="actions"><button type="button" id="manage-load">Load listing</button></div>
+            <label class="wide">New title (optional) <input name="title" maxlength="120"></label>
+            <label>New price ($, optional) <input name="price" type="number" min="0" step="0.01"></label>
+            <label>Status
+              <select name="status"><option value="">Keep as is</option><option value="Active">Active (listed)</option><option value="Removed">Removed (hidden)</option></select>
+            </label>
+            <div class="actions"><button type="submit" class="primary">Save changes</button></div>
+          </form>
+          <div class="result-box" id="manage-result"></div>
+        </div>
+        <div class="panel-head"><h2>Your listings</h2><span class="count" id="my-listings-count"></span></div>
+        <div id="my-listings" class="results"></div>
+      </section>
+
+      <!-- F4. Buy ----------------------------------------------------------- -->
+      <section id="buy" class="panel">
+        <div class="card-panel">
+          <h2>Buy a listing</h2>
+          <p class="hint">Record a purchase as Pending (meeting arranged) or Completed (paid). The listing becomes Reserved or Sold automatically.</p>
+          <form id="buy-form" class="grid-form" novalidate>
+            <label>Listing ID <input name="listingId" type="number" min="1" step="1" required></label>
+            <label>Your email (buyer) <input name="buyerEmail" type="email" list="student-list" required></label>
+            <label>Agreed price ($) <input name="agreedPrice" type="number" min="0" step="0.01" required></label>
+            <label>Status <select name="status"><option>Pending</option><option>Completed</option></select></label>
+            <div class="actions"><button type="submit" class="primary">Record purchase</button></div>
+          </form>
+          <div class="result-box" id="buy-result"></div>
+        </div>
+        <div class="card-panel">
+          <h3>Update a pending purchase</h3>
+          <form id="purchase-form" class="grid-form" novalidate>
+            <label>Purchase ID <input name="purchaseId" type="number" min="1" step="1" required></label>
+            <div class="actions">
+              <button type="button" class="primary" data-action="complete">Mark completed</button>
+              <button type="button" class="danger" data-action="cancel">Cancel (deal fell through)</button>
+            </div>
+          </form>
+          <div class="result-box" id="purchase-result"></div>
+        </div>
+      </section>
+
+      <!-- F5. Review -------------------------------------------------------- -->
+      <section id="review" class="panel">
+        <div class="card-panel">
+          <h2>Leave a review</h2>
+          <p class="hint">After a completed purchase, the buyer reviews the seller and the seller reviews the buyer, once each.</p>
+          <form id="review-form" class="grid-form" novalidate>
+            <label>Purchase ID <input name="purchaseId" type="number" min="1" step="1" required></label>
+            <label>Your email <input name="reviewerEmail" type="email" list="student-list" required></label>
+            <fieldset class="stars wide">
+              <legend>Rating</legend>
+              <label><input type="radio" name="rating" value="1"> 1</label>
+              <label><input type="radio" name="rating" value="2"> 2</label>
+              <label><input type="radio" name="rating" value="3"> 3</label>
+              <label><input type="radio" name="rating" value="4"> 4</label>
+              <label><input type="radio" name="rating" value="5" checked> 5</label>
+            </fieldset>
+            <label class="wide">Comment (optional) <textarea name="comment" rows="2" maxlength="500"></textarea></label>
+            <div class="actions"><button type="submit" class="primary">Submit review</button></div>
+          </form>
+          <div class="result-box" id="review-result"></div>
+        </div>
+      </section>
+
+      <!-- F6. Top sellers --------------------------------------------------- -->
+      <section id="sellers" class="panel">
+        <div class="card-panel">
+          <h2>Top-rated sellers</h2>
+          <p class="hint">Students ranked by average rating, among those with at least the chosen number of reviews.</p>
+          <form id="sellers-form" class="grid-form">
+            <label>Minimum reviews <input name="minReviews" type="number" min="1" max="100" value="3" required></label>
+            <label>University
+              <select name="university">
+                <option value="">All</option>
+                <option value="uwo.ca">Western University</option>
+                <option value="utoronto.ca">University of Toronto</option>
+                <option value="mcmaster.ca">McMaster University</option>
+                <option value="queensu.ca">Queen's University</option>
+                <option value="uwaterloo.ca">University of Waterloo</option>
+              </select>
+            </label>
+            <label>Show top <input name="limit" type="number" min="1" max="50" value="10" required></label>
+            <div class="actions"><button type="submit" class="primary">Show ranking</button></div>
+          </form>
+        </div>
+        <div id="sellers-results" class="results"></div>
+      </section>
+
+      <!-- F7. Category overview --------------------------------------------- -->
+      <section id="categories" class="panel">
+        <div class="panel-head">
+          <h2>Category overview</h2>
+          <button id="categories-refresh">Refresh</button>
+        </div>
+        <p class="hint">Every category with its listings, sales and sell-through rate, including categories with no listings yet.</p>
+        <div id="categories-results" class="results"></div>
+      </section>
+
+      <!-- Student lookup ---------------------------------------------------- -->
+      <section id="student" class="panel">
+        <div class="card-panel">
+          <h2>Student lookup</h2>
+          <p class="hint">See a student's rating, their listings and their purchases.</p>
+          <form id="student-form" class="grid-form" novalidate>
+            <label class="wide">Student email <input name="email" type="email" list="student-list" required></label>
+            <div class="actions"><button type="submit" class="primary">Look up</button></div>
+          </form>
+        </div>
+        <div id="student-results" class="results"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Listing detail (photo on the left, details and "message seller" on the right) -->
+  <div id="drawer" class="modal hidden" aria-hidden="true">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-label="Listing details">
+      <button class="close" id="drawer-close" aria-label="Close">×</button>
+      <div id="drawer-body" class="detail"></div>
+    </div>
+  </div>
+
+  <!-- Chat window, docked bottom right ------------------------------------ -->
+  <div id="chat" class="chat hidden" role="dialog" aria-label="Chat">
+    <div class="chat-head">
+      <div id="chat-thumb" class="chat-thumb"></div>
+      <div class="chat-who">
+        <strong id="chat-name"></strong>
+        <span id="chat-sub"></span>
+      </div>
+      <button class="chat-x" id="chat-min" title="Minimise" aria-label="Minimise">–</button>
+      <button class="chat-x" id="chat-close" title="Close" aria-label="Close chat">×</button>
+    </div>
+    <div class="chat-body" id="chat-body"></div>
+    <form class="chat-foot" id="chat-form" autocomplete="off">
+      <input name="text" id="chat-input" placeholder="Aa" maxlength="1000" aria-label="Message">
+      <button type="submit" class="send" aria-label="Send">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3.4 20.4 21 12 3.4 3.6 3.4 10.2 15 12 3.4 13.8Z"/></svg>
+      </button>
+    </form>
+  </div>
+
+  <datalist id="student-list"></datalist>
+  <div id="toast" class="toast hidden" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>
