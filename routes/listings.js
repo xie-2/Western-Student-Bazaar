@@ -3,6 +3,7 @@
 const express = require('express');
 const pool = require('../db');
 const v = require('./validate');
+const { requireLogin } = require('./auth');
 
 const router = express.Router();
 
@@ -124,12 +125,12 @@ router.get('/:id', async (req, res, next) => {
 // One transaction inserts the Listing row, its subtype row and any photos,
 // so a listing never exists without its type ({Mandatory, Or} rule).
 // ---------------------------------------------------------------------------
-router.post('/', async (req, res, next) => {
+router.post('/', requireLogin, async (req, res, next) => {
   const b = req.body || {};
   let conn;
   try {
     const type = v.requireOneOf(b.type, 'Listing type', TYPES);
-    const sellerEmail = v.requireEmail(b.sellerEmail, 'Seller email');
+    const sellerEmail = req.session.email;   // the signed-in student is the seller
     const title = v.requireText(b.title, 'Title', 120);
     const description = v.optionalText(b.description, 'Description', 2000);
     const price = v.requireNumber(b.price, 'Price', { min: 0, max: 999999 });
@@ -190,16 +191,16 @@ router.post('/', async (req, res, next) => {
 });
 
 // ---------------------------------------------------------------------------
-// F3. PATCH /api/listings/:id  - the seller changes the title/price, or
+// F3. PATCH /api/listings/:id  - the signed-in seller changes the title/price, or
 // removes the listing (Status 'Removed') or puts it back up ('Active').
 // Only the listing's own seller may do this, and Reserved or Sold listings
 // cannot be edited because a purchase depends on them.
 // ---------------------------------------------------------------------------
-router.patch('/:id', async (req, res, next) => {
+router.patch('/:id', requireLogin, async (req, res, next) => {
   try {
     const id = v.requireNumber(req.params.id, 'Listing ID', { min: 1, integer: true });
     const b = req.body || {};
-    const sellerEmail = v.requireEmail(b.sellerEmail, 'Seller email');
+    const sellerEmail = req.session.email;
 
     const [[listing]] = await pool.query('SELECT SellerEmail, Status FROM Listing WHERE ListingID = ?', [id]);
     if (!listing) throw v.httpError(404, `Listing ${id} does not exist.`);

@@ -4,15 +4,17 @@
 const express = require('express');
 const pool = require('../db');
 const v = require('./validate');
+const { requireLogin } = require('./auth');
 
 const router = express.Router();
 
-// POST /api/purchases  { listingId, buyerEmail, agreedPrice, status: 'Pending'|'Completed' }
-router.post('/', async (req, res, next) => {
+// POST /api/purchases  { listingId, agreedPrice, status: 'Pending'|'Completed' }
+// The buyer is the signed-in student.
+router.post('/', requireLogin, async (req, res, next) => {
   try {
     const b = req.body || {};
     const listingId = v.requireNumber(b.listingId, 'Listing ID', { min: 1, integer: true });
-    const buyerEmail = v.requireEmail(b.buyerEmail, 'Buyer email');
+    const buyerEmail = req.session.email;
     const agreedPrice = v.requireNumber(b.agreedPrice, 'Agreed price', { min: 0, max: 999999 });
     const status = v.requireOneOf(b.status || 'Pending', 'Status', ['Pending', 'Completed']);
 
@@ -36,10 +38,22 @@ router.post('/', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+// Only the buyer or the seller of a purchase may complete or cancel it
+async function requireParty(id, email) {
+  const [[p]] = await pool.query(
+    `SELECT p.BuyerEmail, l.SellerEmail FROM Purchase p JOIN Listing l ON l.ListingID = p.ListingID
+      WHERE p.PurchaseID = ?`, [id]);
+  if (!p) throw v.httpError(404, `Purchase ${id} does not exist.`);
+  if (![p.BuyerEmail.toLowerCase(), p.SellerEmail.toLowerCase()].includes(email)) {
+    throw v.httpError(403, 'Only the buyer or the seller can change this purchase.');
+  }
+}
+
 // PATCH /api/purchases/:id/complete  - the deal went through
-router.patch('/:id/complete', async (req, res, next) => {
+router.patch('/:id/complete', requireLogin, async (req, res, next) => {
   try {
     const id = v.requireNumber(req.params.id, 'Purchase ID', { min: 1, integer: true });
+    await requireParty(id, req.session.email);
     const [result] = await pool.query(
       `UPDATE Purchase SET TransactionStatus = 'Completed', CompletedAt = NOW()
         WHERE PurchaseID = ? AND TransactionStatus = 'Pending'`, [id]);
@@ -49,9 +63,10 @@ router.patch('/:id/complete', async (req, res, next) => {
 });
 
 // DELETE /api/purchases/:id  - a pending deal fell through (listing goes back to Active)
-router.delete('/:id', async (req, res, next) => {
+router.delete('/:id', requireLogin, async (req, res, next) => {
   try {
     const id = v.requireNumber(req.params.id, 'Purchase ID', { min: 1, integer: true });
+    await requireParty(id, req.session.email);
     const [result] = await pool.query(
       `DELETE FROM Purchase WHERE PurchaseID = ? AND TransactionStatus = 'Pending'`, [id]);
     if (!result.affectedRows) throw v.httpError(404, `Purchase ${id} does not exist or is already completed (completed sales cannot be cancelled).`);

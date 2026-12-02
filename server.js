@@ -3,14 +3,31 @@
 require('dotenv').config();
 
 const path = require('path');
+const crypto = require('crypto');
 const express = require('express');
+const session = require('express-session');
 const pool = require('./db');
 
 const app = express();
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
+// ---- Sessions: remember who signed in (a cookie holding a random id) ------
+let secret = process.env.SESSION_SECRET;
+if (!secret) {
+  secret = crypto.randomBytes(32).toString('hex');
+  console.warn('SESSION_SECRET is not set in .env: using a random one (everyone is signed out on restart).');
+}
+app.use(session({
+  name: 'bazaar.sid',
+  secret,
+  resave: false,
+  saveUninitialized: false,
+  cookie: { httpOnly: true, sameSite: 'lax', maxAge: 7 * 24 * 60 * 60 * 1000 }
+}));
+
 // ---- API routes ---------------------------------------------------------
+app.use('/api/auth', require('./routes/auth'));          // sign in with an emailed code
 app.use('/api/meta', require('./routes/meta'));          // dropdown data (categories, students)
 app.use('/api/listings', require('./routes/listings'));  // F1 search, F2 post, F3 update, detail
 app.use('/api/purchases', require('./routes/purchases')); // F4 buy / complete / cancel

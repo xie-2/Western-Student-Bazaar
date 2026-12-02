@@ -8,7 +8,8 @@ AISE 3309 Assignment 4, Group 10. A Node.js / Express web app on top of the `wes
 
 1. Install Node.js 18 or newer (`node -v` to check).
 2. In this folder, run `npm install`.
-3. Copy `.env.example` to `.env` and enter your MySQL password. Never submit `.env`.
+3. Copy `.env.example` to `.env` and enter your MySQL password and a `SESSION_SECRET`. Never submit `.env`.
+   To email sign-in codes, also fill in the `SMTP_` settings; without them the code is printed in the terminal.
 4. Make sure the `western_bazaar` database from Assignment 3 is loaded in MySQL.
 5. Run `npm start` (or `node server.js`). The terminal should show
    `Connected to MySQL database "western_bazaar"` and `Server running on http://localhost:3000`.
@@ -28,6 +29,16 @@ AISE 3309 Assignment 4, Group 10. A Node.js / Express web app on top of the `wes
 | + | Student lookup | Several SELECTs | Used to confirm reviews and purchases |
 | + | **Chat with the seller**: message from a listing, Messenger-style chat window, inbox with Buying/Selling filters and unread counts | INSERT into Message; inbox uses GROUP BY on (listing, other student) with subqueries for the last message; UPDATE marks messages read | Chat window shows the new bubble; the other student's inbox shows it as unread |
 
+## Signing in
+
+Students sign in with their Western email (`@uwo.ca`; other domains can be allowed with `ALLOWED_EMAIL_DOMAINS` in `.env`):
+
+1. Press **Sign in** at the top right and enter your email. The server checks that an active student has that address and emails a 6-digit code.
+2. Type the code. It works once, for 10 minutes, with 5 tries; a new one can be requested once a minute.
+3. A session cookie then identifies you. Posting, editing, buying, reviewing and messaging all use the signed-in student, never an email typed into a form, so nobody can act as someone else.
+
+If `SMTP_HOST` is empty, the code is printed in the server terminal (`[sign-in] code for …`). That is how to demo with the sample students, whose inboxes are not real.
+
 ## Input validation and error handling
 
 - **Browser:** required fields, email format, number ranges and lease dates are checked before sending. Bad fields are outlined in red with a message.
@@ -41,6 +52,7 @@ AISE 3309 Assignment 4, Group 10. A Node.js / Express web app on top of the `wes
 server.js           Express app, static files, error handler
 db.js               MySQL connection pool (reads .env)
 routes/
+  auth.js           sign in with an emailed code, sessions, requireLogin
   validate.js       shared input checks
   meta.js           categories and student email suggestions
   listings.js       F1 search, F2 post, F3 update, listing detail
@@ -58,10 +70,11 @@ public/
 ## Demo script (input → action → result)
 
 1. **Browse:** keyword `calculator`, max price `100`, Search. Click a row to open the detail panel.
-2. **Post:** your email, type Housing, title, price 650, address, lease dates, 2 bedrooms → Post. Click "View listing".
-3. **Manage:** enter the new listing ID and your email → Load → new price 600 → Save. Then try a different email to show the seller-only check.
-4. **Buy:** the same listing with the seller's email (rejected by the trigger), then another student's email → Pending (listing becomes Reserved) → Mark completed (Sold).
-5. **Review:** the purchase ID with the buyer's email, rating 5 → Submit → click the link to see the seller's rating change. Submit again to show the duplicate-review error.
+0. **Sign in:** Sign in → a `@uwo.ca` student email → Send code → copy the code from the terminal → Sign in.
+2. **Post:** type Housing, title, price 650, address, lease dates, 2 bedrooms → Post. Click "View listing".
+3. **Manage:** enter the new listing ID → Load → new price 600 → Save. Then sign in as another student and try again to show the seller-only check.
+4. **Buy:** the same listing while signed in as the seller (rejected by the trigger), then signed in as another student → Pending (listing becomes Reserved) → Mark completed (Sold).
+5. **Review:** signed in as the buyer, the purchase ID, rating 5 → Submit → click the link to see the seller's rating change. Submit again to show the duplicate-review error.
 6. **Top sellers:** minimum reviews 3 → Show ranking.
 7. **Categories:** open the tab; note Event Tickets with 0 listings.
-8. **Chat:** sign in at the top right as a buyer, open a listing, press Message and send "Is this still available?". Sign in as the seller: the inbox badge shows 1 unread; open the conversation and reply.
+8. **Chat:** sign in as a buyer, open a listing, press Message and send "Is this still available?". Sign in as the seller in a private window (each window has its own session): the inbox badge shows 1 unread; open the conversation and reply.

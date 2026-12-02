@@ -15,10 +15,10 @@
     </a>
     <div class="topbar-right">
       <span id="db-status" class="db-status" title="Database connection">Connecting…</span>
-      <label class="me" title="The student you are acting as (used for messages and to fill in email fields)">
+      <button type="button" class="me" id="me-btn" title="Sign in with your university email">
         <span class="avatar" id="me-avatar">?</span>
-        <input id="me" type="email" list="student-list" placeholder="Sign in as… (your email)" autocomplete="off">
-      </label>
+        <span id="me-label">Sign in</span>
+      </button>
       <button class="icon-btn" id="open-inbox" title="Messages" aria-label="Messages">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 2C6.36 2 2 6.13 2 11.7c0 2.91 1.19 5.44 3.14 7.17.16.15.26.35.27.57l.05 1.78c.02.57.6.94 1.12.71l1.98-.87c.17-.08.36-.09.53-.05.91.25 1.87.38 2.91.38 5.64 0 10-4.13 10-9.7S17.64 2 12 2Zm1 12.6-2.5-2.67-4.9 2.67 5.4-5.73 2.56 2.67 4.84-2.67L13 14.6Z"/></svg>
         <span class="dot hidden" id="unread-badge">0</span>
@@ -113,7 +113,6 @@
           <h2>Create new listing</h2>
           <p class="hint">Creates the listing and its item, service or housing details in one transaction.</p>
           <form id="post-form" class="grid-form" novalidate>
-            <label>Your email <input name="sellerEmail" type="email" list="student-list" required placeholder="you@uwo.ca"></label>
             <label>Listing type
               <select name="type" id="post-type" required><option>Item</option><option>Service</option><option>Housing</option></select>
             </label>
@@ -151,7 +150,6 @@
           <p class="hint">Sellers can change the title or price, or remove a listing and put it back up. Reserved or sold listings are locked.</p>
           <form id="manage-form" class="grid-form" novalidate>
             <label>Listing ID <input name="listingId" type="number" min="1" step="1" required></label>
-            <label>Your email (seller) <input name="sellerEmail" type="email" list="student-list" required></label>
             <div class="actions"><button type="button" id="manage-load">Load listing</button></div>
             <label class="wide">New title (optional) <input name="title" maxlength="120"></label>
             <label>New price ($, optional) <input name="price" type="number" min="0" step="0.01"></label>
@@ -173,7 +171,6 @@
           <p class="hint">Record a purchase as Pending (meeting arranged) or Completed (paid). The listing becomes Reserved or Sold automatically.</p>
           <form id="buy-form" class="grid-form" novalidate>
             <label>Listing ID <input name="listingId" type="number" min="1" step="1" required></label>
-            <label>Your email (buyer) <input name="buyerEmail" type="email" list="student-list" required></label>
             <label>Agreed price ($) <input name="agreedPrice" type="number" min="0" step="0.01" required></label>
             <label>Status <select name="status"><option>Pending</option><option>Completed</option></select></label>
             <div class="actions"><button type="submit" class="primary">Record purchase</button></div>
@@ -200,7 +197,6 @@
           <p class="hint">After a completed purchase, the buyer reviews the seller and the seller reviews the buyer, once each.</p>
           <form id="review-form" class="grid-form" novalidate>
             <label>Purchase ID <input name="purchaseId" type="number" min="1" step="1" required></label>
-            <label>Your email <input name="reviewerEmail" type="email" list="student-list" required></label>
             <fieldset class="stars wide">
               <legend>Rating</legend>
               <label><input type="radio" name="rating" value="1"> 1</label>
@@ -270,6 +266,35 @@
     <div class="modal-card" role="dialog" aria-modal="true" aria-label="Listing details">
       <button class="close" id="drawer-close" aria-label="Close">×</button>
       <div id="drawer-body" class="detail"></div>
+    </div>
+  </div>
+
+  <!-- Sign in: email -> 6-digit code; or, when signed in, sign out -------- -->
+  <div id="signin" class="modal hidden" aria-hidden="true">
+    <div class="modal-card signin-card" role="dialog" aria-modal="true" aria-labelledby="signin-title">
+      <button class="close" id="signin-close" aria-label="Close">×</button>
+      <form id="signin-email" class="signin-step" novalidate>
+        <h2 id="signin-title">Sign in</h2>
+        <p class="hint">Enter your Western email. We'll send you a 6-digit code to prove it's yours.</p>
+        <label>University email <input name="email" type="email" required placeholder="you@uwo.ca" autocomplete="email"></label>
+        <button type="submit" class="primary block">Send code</button>
+      </form>
+      <form id="signin-code" class="signin-step hidden" novalidate>
+        <h2>Check your email</h2>
+        <p class="hint" id="signin-sent"></p>
+        <label>6-digit code <input name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\d{6}" class="code-input"></label>
+        <button type="submit" class="primary block">Sign in</button>
+        <div class="signin-links">
+          <button type="button" class="link-btn" id="signin-resend">Send a new code</button>
+          <button type="button" class="link-btn" id="signin-back">Use a different email</button>
+        </div>
+      </form>
+      <div id="signin-out" class="signin-step hidden">
+        <h2>Signed in</h2>
+        <p class="hint" id="signin-who"></p>
+        <button type="button" class="block" id="signout-btn">Sign out</button>
+      </div>
+      <div class="result-box" id="signin-result"></div>
     </div>
   </div>
 

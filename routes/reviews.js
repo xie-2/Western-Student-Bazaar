@@ -4,15 +4,16 @@
 const express = require('express');
 const pool = require('../db');
 const v = require('./validate');
+const { requireLogin } = require('./auth');
 
 const router = express.Router();
 
-// POST /api/reviews  { purchaseId, reviewerEmail, rating, comment }
-router.post('/', async (req, res, next) => {
+// POST /api/reviews  { purchaseId, rating, comment }  (the reviewer is the signed-in student)
+router.post('/', requireLogin, async (req, res, next) => {
   try {
     const b = req.body || {};
     const purchaseId = v.requireNumber(b.purchaseId, 'Purchase ID', { min: 1, integer: true });
-    const reviewerEmail = v.requireEmail(b.reviewerEmail, 'Your email');
+    const reviewerEmail = req.session.email;
     const rating = v.requireNumber(b.rating, 'Rating', { min: 1, max: 5, integer: true });
     const comment = v.optionalText(b.comment, 'Comment', 500);
 

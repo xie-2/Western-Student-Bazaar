@@ -40,9 +40,17 @@ a { color: var(--accent); }
 .db-status.ok::before { content: "● "; color: #31a24c; }
 .db-status.bad::before { content: "● "; color: var(--err); }
 
-.me { display: flex; align-items: center; gap: 6px; background: var(--bg); border-radius: 999px; padding: 4px 12px 4px 4px; }
-.me input { border: 0; background: transparent; padding: 6px 0; width: 230px; outline: none; }
-.me input:focus { outline: none; }
+.me { display: flex; align-items: center; gap: 8px; background: var(--bg); border: 0; border-radius: 999px; padding: 4px 14px 4px 4px; font: inherit; font-weight: 600; cursor: pointer; max-width: 240px; }
+.me:hover { background: var(--divider); }
+#me-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modal-card.signin-card { width: min(400px, 100%); height: auto; padding: 28px; overflow: visible; }
+.signin-card .close { left: auto; right: 12px; background: var(--bg); }
+.signin-step { display: grid; gap: 14px; }
+.signin-step h2 { margin: 0; }
+.signin-step .hint { margin: 0; }
+.signin-step label { display: grid; gap: 6px; }
+.code-input { font-size: 24px; letter-spacing: 8px; text-align: center; font-variant-numeric: tabular-nums; }
+.signin-links { display: flex; justify-content: space-between; }
 .avatar {
   display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 50%;
   background: #bcc0c4; color: #fff; font-weight: 700; font-size: 13px;
@@ -291,7 +299,7 @@ td.nowrap { white-space: nowrap; }
   .layout { grid-template-columns: 1fr; }
   .sidebar { position: static; height: auto; }
   .brand-name, .db-status { display: none; }
-  .me input { width: 160px; }
+  .me { max-width: 150px; }
   .detail { grid-template-columns: 1fr; grid-template-rows: 45% 1fr; }
   .info { border-left: 0; }
   .chat { right: 0; width: 100%; }

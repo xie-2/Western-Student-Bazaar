@@ -45,6 +45,7 @@ async function api(method, url, body) {
     body: body ? JSON.stringify(body) : undefined
   });
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && ME && !url.startsWith('/api/auth/')) { ME = null; renderMe(); } // session ended
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
   return data;
 }
@@ -135,61 +136,108 @@ function validate(form) {
   return !firstBad;
 }
 
-// ---------- who you are -------------------------------------------------------
-// There is no login in this assignment: you pick the student you act as. It is
-// remembered in the browser and used for messages and to fill in email fields.
+// ---------- who you are: sign in with an emailed code ----------------------
+// The server emails a 6-digit code; typing it back proves you own the address.
+// The session cookie then tells the server who you are on every request, so
+// the forms no longer ask for "your email".
 let ME = null;        // { email, name }
 
-async function setMe(email, { quiet = false } = {}) {
-  email = String(email || '').trim().toLowerCase();
-  if (!email) {
-    ME = null;
-    localStorage.removeItem('bazaar.me');
-    renderMe();
-    return;
-  }
-  try {
-    const s = await api('GET', `/api/stats/student/${encodeURIComponent(email)}`);
-    ME = { email: s.UniversityEmail.toLowerCase(), name: s.Name };
-    localStorage.setItem('bazaar.me', ME.email);
-    renderMe();
-    fillMe();
-    if (!quiet) toast(`Signed in as ${s.Name}`);
-  } catch (err) {
-    if (!quiet) toast(err.message);
-    ME = null;
-    renderMe();
-  }
+function setMe(user) {
+  ME = user && user.email ? { email: user.email.toLowerCase(), name: user.name } : null;
+  renderMe();
 }
 
 function renderMe() {
   const av = $('#me-avatar');
-  $('#me').value = ME ? ME.email : '';
   av.textContent = ME ? initials(ME.name) : '?';
   av.style.background = ME ? avatarColor(ME.email) : '';
-  av.title = ME ? ME.name : 'Not signed in';
+  $('#me-label').textContent = ME ? ME.name : 'Sign in';
+  $('#me-btn').title = ME ? `Signed in as ${ME.email}` : 'Sign in with your university email';
   refreshUnread();
   const active = $('.panel.active')?.id;
   if (active === 'inbox') loadInbox();
   if (active === 'manage') loadMyListings();
 }
 
-// Put your email into empty "your email" fields
-function fillMe() {
-  if (!ME) return;
-  $$('input[name="sellerEmail"], input[name="buyerEmail"], input[name="reviewerEmail"]')
-    .forEach((el) => { if (!el.value) el.value = ME.email; });
-}
-
 function requireMe() {
   if (ME) return true;
-  toast('Sign in first: enter your university email at the top right.');
-  $('#me').focus();
+  toast('Sign in first with your university email.');
+  openSignin();
   return false;
 }
 
-$('#me').addEventListener('change', (e) => setMe(e.target.value));
-$('#me').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
+// The dialog has three steps: enter email, enter code, or (signed in) sign out
+const signin = { email: '' };
+function signinStep(id) {
+  for (const s of ['signin-email', 'signin-code', 'signin-out']) $('#' + s).classList.toggle('hidden', s !== id);
+  $('#signin-result').className = 'result-box';
+  $('#signin-result').innerHTML = '';
+  const first = $(`#${id} input, #${id} button`);
+  if (first) setTimeout(() => first.focus(), 0);
+}
+function openSignin() {
+  $('#signin').classList.remove('hidden');
+  if (ME) {
+    $('#signin-who').textContent = `${ME.name} (${ME.email})`;
+    signinStep('signin-out');
+  } else {
+    signinStep('signin-email');
+  }
+}
+function closeSignin() { $('#signin').classList.add('hidden'); }
+
+async function sendCode(email, button) {
+  await busy(button, async () => {
+    try {
+      const r = await api('POST', '/api/auth/request-code', { email });
+      signin.email = email;
+      signinStep('signin-code');
+      $('#signin-code').code.value = '';
+      $('#signin-sent').textContent = r.emailed
+        ? `${r.message} It expires in 10 minutes.`
+        : `${r.message} (Email is not set up on this server: the code is printed in the server terminal.)`;
+    } catch (err) { showResult($('#signin-result'), false, esc(err.message)); }
+  });
+}
+
+$('#me-btn').addEventListener('click', openSignin);
+$('#signin-close').addEventListener('click', closeSignin);
+$('#signin').addEventListener('click', (e) => { if (e.target.id === 'signin') closeSignin(); });
+
+$('#signin-email').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (!validate(e.target)) return;
+  sendCode(e.target.email.value.trim().toLowerCase(), e.submitter);
+});
+$('#signin-resend').addEventListener('click', (e) => sendCode(signin.email, e.target));
+$('#signin-back').addEventListener('click', () => signinStep('signin-email'));
+
+$('#signin-code').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const code = e.target.code.value.replace(/\s/g, '');
+  if (!/^\d{6}$/.test(code)) {
+    showResult($('#signin-result'), false, 'Enter the 6-digit code from the email.');
+    return;
+  }
+  busy(e.submitter, async () => {
+    try {
+      const user = await api('POST', '/api/auth/verify', { email: signin.email, code });
+      setMe(user);
+      closeSignin();
+      toast(`Signed in as ${user.name}`);
+    } catch (err) { showResult($('#signin-result'), false, esc(err.message)); }
+  });
+});
+
+$('#signout-btn').addEventListener('click', (e) => {
+  busy(e.target, async () => {
+    try { await api('POST', '/api/auth/logout'); } catch { /* signed out anyway */ }
+    closeChat();
+    setMe(null);
+    closeSignin();
+    toast('Signed out');
+  });
+});
 
 // ---------- navigation ---------------------------------------------------------
 document.addEventListener('click', (e) => {
@@ -203,7 +251,6 @@ function openTab(name) {
   $$('.nav-item').forEach((t) => t.classList.toggle('active', t.dataset.nav === name));
   $$('.panel').forEach((p) => p.classList.toggle('active', p.id === name));
   $('#filters').classList.toggle('hidden', name !== 'browse');
-  fillMe();
   if (name === 'categories' && !$('#categories-results').innerHTML) loadCategoryStats();
   if (name === 'inbox') loadInbox();
   if (name === 'manage') loadMyListings();
@@ -232,8 +279,8 @@ async function init() {
       <button class="cat-item" data-cat="${esc(c.CategoryName)}" title="${esc(c.CategoryDescription || '')}">
         <span class="ni">${catIcon(c.CategoryName)}</span>${esc(c.CategoryName)}</button>`).join('');
   } catch (e) { toast(e.message); }
-  const saved = localStorage.getItem('bazaar.me');
-  if (saved) await setMe(saved, { quiet: true });
+  localStorage.removeItem('bazaar.me'); // left over from the old "sign in as" box
+  try { setMe(await api('GET', '/api/auth/me')); } catch { setMe(null); }
   runSearch();
   setInterval(refreshUnread, 15000);
 }
@@ -438,7 +485,8 @@ $('#drawer-close').addEventListener('click', closeDetail);
 $('#drawer').addEventListener('click', (e) => { if (e.target.id === 'drawer') closeDetail(); });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
-  if (!$('#drawer').classList.contains('hidden')) closeDetail();
+  if (!$('#signin').classList.contains('hidden')) closeSignin();
+  else if (!$('#drawer').classList.contains('hidden')) closeDetail();
   else if (!$('#chat').classList.contains('hidden')) closeChat();
 });
 function closeDetail() { $('#drawer').classList.add('hidden'); }
@@ -465,7 +513,6 @@ $('#drawer-body').addEventListener('click', async (e) => {
     const f = $('#buy-form');
     f.listingId.value = d.ListingID;
     f.agreedPrice.value = d.Price;
-    if (ME) f.buyerEmail.value = ME.email;
     f.agreedPrice.focus();
     return;
   }
@@ -498,7 +545,7 @@ $('#drawer-body').addEventListener('submit', (e) => {
   const listingId = current.ListingID;
   busy(e.submitter, async () => {
     try {
-      await api('POST', '/api/messages', { senderEmail: ME.email, listingId, text });
+      await api('POST', '/api/messages', { listingId, text });
       e.target.text.value = '';
       toast('Message sent');
       openChat(listingId);
@@ -536,7 +583,7 @@ async function openChat(listingId, withEmail) {
 
 async function loadThread() {
   if (!ME || !chat.listingId) return;
-  const q = new URLSearchParams({ email: ME.email, listingId: chat.listingId });
+  const q = new URLSearchParams({ listingId: chat.listingId });
   if (chat.with) q.set('with', chat.with);
   try {
     const t = await api('GET', `/api/messages/thread?${q}`);
@@ -550,7 +597,7 @@ async function loadThread() {
     }
     // Mark the other person's messages as read
     if (t.messages.some((m) => m.SenderEmail.toLowerCase() !== ME.email && !m.ReadStatus)) {
-      await api('POST', '/api/messages/read', { email: ME.email, with: chat.with, listingId: chat.listingId });
+      await api('POST', '/api/messages/read', { with: chat.with, listingId: chat.listingId });
       refreshUnread();
       if ($('#inbox').classList.contains('active')) loadInbox();
     }
@@ -595,7 +642,7 @@ async function sendChat(text) {
   text = text.trim();
   if (!text || !ME || !chat.listingId) return;
   const r = await api('POST', '/api/messages', {
-    senderEmail: ME.email, listingId: chat.listingId, recipientEmail: chat.with, text
+    listingId: chat.listingId, recipientEmail: chat.with, text
   });
   chat.with = r.recipientEmail.toLowerCase();
   await loadThread();
@@ -645,7 +692,7 @@ async function loadInbox() {
   if (!ME) { out.innerHTML = '<div class="empty">Sign in at the top right to see your messages.</div>'; return; }
   if (!out.innerHTML) out.innerHTML = '<p class="count">Loading…</p>';
   try {
-    const { conversations, unread } = await api('GET', `/api/messages/inbox?email=${encodeURIComponent(ME.email)}`);
+    const { conversations, unread } = await api('GET', '/api/messages/inbox');
     setUnread(unread);
     const rows = conversations.filter((c) => {
       const selling = c.SellerEmail.toLowerCase() === ME.email;
@@ -678,7 +725,7 @@ $('#inbox-results').addEventListener('click', (e) => {
 async function refreshUnread() {
   if (!ME) { setUnread(0); return; }
   try {
-    const { unread } = await api('GET', `/api/messages/unread?email=${encodeURIComponent(ME.email)}`);
+    const { unread } = await api('GET', '/api/messages/unread');
     setUnread(unread);
   } catch { /* the badge is optional */ }
 }
@@ -708,7 +755,7 @@ showTypeFields();
 postForm.addEventListener('submit', (e) => {
   e.preventDefault();
   const box = $('#post-result');
-  if (!validate(postForm)) return;
+  if (!requireMe() || !validate(postForm)) return;
   const d = formData(postForm);
   if (d.type === 'Housing' && d.leaseEnd <= d.leaseStart) {
     showResult(box, false, 'Lease end must be after lease start.');
@@ -721,7 +768,6 @@ postForm.addEventListener('submit', (e) => {
       showResult(box, true, `${esc(r.message)} ${viewLink(r.listingId)}`);
       postForm.reset();
       showTypeFields();
-      fillMe();
     } catch (err) { showResult(box, false, esc(err.message)); }
   });
 });
@@ -740,7 +786,6 @@ async function loadIntoManage(id) {
     manageForm.title.value = d.Title;
     manageForm.price.value = d.Price;
     manageForm.status.value = '';
-    if (!manageForm.sellerEmail.value && ME) manageForm.sellerEmail.value = ME.email;
     showResult(box, true, `Loaded #${d.ListingID} “${esc(d.Title)}”, currently ${badge(d.Status)} at ${money(d.Price)}, posted by ${esc(d.SellerEmail)}. ${viewLink(d.ListingID)}`);
     manageForm.title.focus();
   } catch (err) { showResult(box, false, esc(err.message)); }
@@ -749,7 +794,7 @@ async function loadIntoManage(id) {
 manageForm.addEventListener('submit', (e) => {
   e.preventDefault();
   const box = $('#manage-result');
-  if (!validate(manageForm)) return;
+  if (!requireMe() || !validate(manageForm)) return;
   const d = formData(manageForm);
   if (!d.title.trim() && d.price === '' && !d.status) {
     showResult(box, false, 'Enter a new title, price or status to save.');
@@ -790,7 +835,7 @@ const buyForm = $('#buy-form');
 buyForm.addEventListener('submit', (e) => {
   e.preventDefault();
   const box = $('#buy-result');
-  if (!validate(buyForm)) return;
+  if (!requireMe() || !validate(buyForm)) return;
   busy(e.submitter, async () => {
     try {
       const r = await api('POST', '/api/purchases', formData(buyForm));
@@ -805,7 +850,7 @@ $('#purchase-form').addEventListener('click', (e) => {
   if (!action) return;
   const form = $('#purchase-form');
   const box = $('#purchase-result');
-  if (!validate(form)) return;
+  if (!requireMe() || !validate(form)) return;
   const id = form.purchaseId.value;
   if (action === 'cancel' && !confirm(`Cancel pending purchase ${id}? The listing will be Active again.`)) return;
   busy(e.target, async () => {
@@ -823,7 +868,7 @@ const reviewForm = $('#review-form');
 reviewForm.addEventListener('submit', (e) => {
   e.preventDefault();
   const box = $('#review-result');
-  if (!validate(reviewForm)) return;
+  if (!requireMe() || !validate(reviewForm)) return;
   busy(e.submitter, async () => {
     try {
       const r = await api('POST', '/api/reviews', formData(reviewForm));

@@ -4,17 +4,21 @@
 const express = require('express');
 const pool = require('../db');
 const v = require('./validate');
+const { requireLogin } = require('./auth');
+
+// Every message route acts as the signed-in student.
 
 const router = express.Router();
+router.use(requireLogin);
 
 const FIRST_PHOTO = '(SELECT MIN(ph.PhotoURL) FROM ListingPhoto ph WHERE ph.ListingID = l.ListingID)';
 
-// GET /api/messages/inbox?email=...
+// GET /api/messages/inbox
 // GROUP BY listing and the other person gives one row per conversation, with
 // its latest time and unread count; subqueries add the last message's text.
 router.get('/inbox', async (req, res, next) => {
   try {
-    const email = v.requireEmail(req.query.email, 'Your email');
+    const email = req.session.email;
     const [rows] = await pool.query(
       `SELECT c.ListingID, c.OtherEmail, c.LastAt, c.Unread,
               CONCAT(o.FirstName, ' ', o.LastName) AS OtherName,
@@ -47,21 +51,21 @@ router.get('/inbox', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// GET /api/messages/unread?email=...  (for the badge on the Messages button)
+// GET /api/messages/unread  (for the badge on the Messages button)
 router.get('/unread', async (req, res, next) => {
   try {
-    const email = v.requireEmail(req.query.email, 'Your email');
+    const email = req.session.email;
     const [[row]] = await pool.query(
       'SELECT COUNT(*) AS unread FROM Message WHERE RecipientEmail = ? AND ReadStatus = 0', [email]);
     res.json(row);
   } catch (err) { next(err); }
 });
 
-// GET /api/messages/thread?email=...&listingId=...&with=...
+// GET /api/messages/thread?listingId=...&with=...
 // "with" is optional for a buyer: the other person defaults to the seller.
 router.get('/thread', async (req, res, next) => {
   try {
-    const email = v.requireEmail(req.query.email, 'Your email');
+    const email = req.session.email;
     const listingId = v.requireNumber(req.query.listingId, 'Listing ID', { min: 1, integer: true });
     const [[listing]] = await pool.query(
       `SELECT l.ListingID, l.Title, l.Price, l.Status, l.SellerEmail, l.CategoryName, ${FIRST_PHOTO} AS Photo
@@ -89,11 +93,11 @@ router.get('/thread', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// POST /api/messages/read  { email, listingId, with }  - mark a conversation as read
+// POST /api/messages/read  { listingId, with }  - mark a conversation as read
 router.post('/read', async (req, res, next) => {
   try {
     const b = req.body || {};
-    const email = v.requireEmail(b.email, 'Your email');
+    const email = req.session.email;
     const other = v.requireEmail(b.with, 'Other person');
     const listingId = v.requireNumber(b.listingId, 'Listing ID', { min: 1, integer: true });
     const [result] = await pool.query(
@@ -104,13 +108,13 @@ router.post('/read', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// POST /api/messages  { senderEmail, listingId, text, recipientEmail? }
+// POST /api/messages  { listingId, text, recipientEmail? }
 // A buyer always writes to the seller. The seller can only reply to someone
 // who has already written to them about this listing.
 router.post('/', async (req, res, next) => {
   try {
     const b = req.body || {};
-    const sender = v.requireEmail(b.senderEmail, 'Your email');
+    const sender = req.session.email;
     const listingId = v.requireNumber(b.listingId, 'Listing ID', { min: 1, integer: true });
     const text = v.requireText(b.text, 'Message', 1000);
 
